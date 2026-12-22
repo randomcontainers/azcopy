@@ -169,13 +169,13 @@ Each platform image also carries an SPDX SBOM that lists every distro package wi
 docker buildx imagetools inspect ghcr.io/randomcontainers/azcopy:latest --format '{{ json .SBOM }}'
 ```
 
-AzCopy publishes prebuilt binaries but no source tarball, and its tags are not signed, so each version is pinned to the commit of its tag. The build clones the `v<version>` tag of [Azure/azure-storage-azcopy](https://github.com/Azure/azure-storage-azcopy) and stops unless the tag points to the commit recorded in `package.yml`. The Go toolchain is downloaded from Go's release server (dl.google.com, as linked from go.dev/dl) and checked against the SHA-256 in the Dockerfile, and the Go modules come from the Go module proxy and are checked against AzCopy's `go.sum`. The binary records the commit it was built from, and `buildinfo` lists it with the Go modules. The Public Suffix List file is downloaded from [publicsuffix/list](https://github.com/publicsuffix/list) at the commit pinned in `package.yml` and checked against the SHA-256 recorded there.
+AzCopy publishes prebuilt binaries but no source tarball, and its tags are not signed, so each version is pinned to the commit of its tag. The build clones the `v<version>` tag of [Azure/azure-storage-azcopy](https://github.com/Azure/azure-storage-azcopy) and stops unless the tag points to the commit recorded in `package.yml`. The Go toolchain is downloaded from Go's release server (dl.google.com, as linked from go.dev/dl) and checked against the SHA-256 in `package.yml` and against its signature, made with Google's Linux package signing key (fingerprint `EB4C 1BFD 4F04 2F6D DDCC EC91 7721 F63B D38B 4796`, kept in [keys/google-linux.gpg](keys/google-linux.gpg)), and the Go modules come from the Go module proxy and are checked against AzCopy's `go.sum`. The binary records the commit it was built from, and `buildinfo` lists it with the Go modules. The Public Suffix List file is downloaded from [publicsuffix/list](https://github.com/publicsuffix/list) at the commit pinned in `package.yml` and checked against the SHA-256 recorded there.
 
 ## Updates
 
 The project checks the releases of [Azure/azure-storage-azcopy](https://github.com/Azure/azure-storage-azcopy/releases) every 15 minutes. A release is picked up once it is 3 days old, which leaves time to raise the Go pin (see below); pre-releases are skipped. The new version and the commit of its tag are then committed to `package.yml` and the images are rebuilt. Only the newest release is built; tags of older versions stay as they were last built.
 
-The Go toolchain is pinned in the Dockerfiles and raised by hand when Go publishes a security release, and each raise rebuilds the images of the current version. AzCopy often raises the Go version its `go.mod` requires in a release, sometimes to a Go release that is only days old, and such a release does not build until the pin is at least that version.
+The Go release that builds AzCopy follows Go's stable releases. Each new stable release is committed to `package.yml` once it is a day old, and the images are rebuilt with it. AzCopy often raises the Go version its `go.mod` requires in a release, sometimes to a Go release that is only days old, and such a release does not build until the pin is at least that version.
 
 The Public Suffix List file is pinned by hand to a commit of publicsuffix/list. A release whose `golang.org/x/net` names another commit as the source of its tables stops the build until the pin is moved to that commit. A release that no longer links `golang.org/x/net/publicsuffix` stops the build until the license label and the files for the list are changed by hand.
 
@@ -189,6 +189,10 @@ docker build -f Dockerfile.ubuntu --target slim \
   --build-arg SOURCE_COMMIT=<commit from package.yml> \
   --build-arg PUBLIC_SUFFIX_LIST_VERSION=<version> \
   --build-arg PUBLIC_SUFFIX_LIST_SHA256=<sha256> \
+  --build-arg GO_AMD64_VERSION=<go-amd64 version from package.yml> \
+  --build-arg GO_AMD64_SHA256=<go-amd64 sha256 from package.yml> \
+  --build-arg GO_ARM64_VERSION=<go-arm64 version from package.yml> \
+  --build-arg GO_ARM64_SHA256=<go-arm64 sha256 from package.yml> \
   -t azcopy:local .
 ```
 

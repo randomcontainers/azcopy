@@ -11,31 +11,40 @@ RUN apt-get update; \
       binutils \
       ca-certificates \
       curl \
-      git; \
+      git \
+      gpgv; \
     rm -rf /var/lib/apt/lists/*
 
 # Go comes from go.dev instead of the distro, so that both distros build with
-# the same release and get Go's security fixes when Go publishes them. Update
-# the version and both checksums together, from https://go.dev/dl/.
+# the same release and get Go's security fixes when Go publishes them. The
+# release is pinned in package.yml, once per architecture, and signed with
+# Google's Linux package signing key, fingerprint
+# EB4C 1BFD 4F04 2F6D DDCC EC91 7721 F63B D38B 4796.
 # GOTOOLCHAIN=local keeps go from downloading another toolchain: AzCopy
 # often raises the go line of its go.mod in a release, sometimes to a Go
 # release that is only days old, and a release that needs a newer Go fails to
 # build until the pin is raised.
-ARG GO_TOOLCHAIN=go1.27.5
-ARG GO_TOOLCHAIN_AMD64_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
-ARG GO_TOOLCHAIN_ARM64_SHA256=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
+ARG GO_AMD64_VERSION
+ARG GO_AMD64_SHA256
+ARG GO_ARM64_VERSION
+ARG GO_ARM64_SHA256
 ARG TARGETARCH
-RUN case "${TARGETARCH}" in \
-      amd64) sha256="${GO_TOOLCHAIN_AMD64_SHA256}" ;; \
-      arm64) sha256="${GO_TOOLCHAIN_ARM64_SHA256}" ;; \
+RUN --mount=type=bind,source=keys/google-linux.gpg,target=/tmp/google-linux.gpg \
+    case "${TARGETARCH}" in \
+      amd64) sha256="${GO_AMD64_SHA256}" ;; \
+      arm64) sha256="${GO_ARM64_SHA256}" ;; \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
-    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o /tmp/go.tar.gz \
-      "https://dl.google.com/go/${GO_TOOLCHAIN}.linux-${TARGETARCH}.tar.gz"; \
+    test "${GO_AMD64_VERSION}" = "${GO_ARM64_VERSION}" \
+      || { echo "package.yml pins Go ${GO_AMD64_VERSION} for amd64 and ${GO_ARM64_VERSION} for arm64" >&2; exit 1; }; \
+    url="https://dl.google.com/go/go${GO_AMD64_VERSION}.linux-${TARGETARCH}.tar.gz"; \
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o /tmp/go.tar.gz "$url"; \
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o /tmp/go.tar.gz.asc "${url}.asc"; \
     echo "${sha256}  /tmp/go.tar.gz" | sha256sum -c -; \
+    gpgv --keyring /tmp/google-linux.gpg /tmp/go.tar.gz.asc /tmp/go.tar.gz; \
     tar -xzf /tmp/go.tar.gz -C /usr/local; \
-    rm /tmp/go.tar.gz; \
-    test "$(/usr/local/go/bin/go env GOVERSION)" = "${GO_TOOLCHAIN}"
+    rm /tmp/go.tar.gz /tmp/go.tar.gz.asc; \
+    test "$(/usr/local/go/bin/go env GOVERSION)" = "go${GO_AMD64_VERSION}"
 # Modules come only from the Go module proxy and are checked against
 # AzCopy's go.sum. Without cgo the binary is static.
 ENV PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
@@ -151,6 +160,7 @@ RUN --mount=type=bind,source=scripts/go-licenses.sh,target=/tmp/go-licenses.sh \
       echo "https://github.com/Azure/azure-storage-azcopy.git@${SOURCE_COMMIT}"; \
       echo "https://github.com/Azure/azure-storage-azcopy/tree/${SOURCE_COMMIT}"; \
       echo "https://raw.githubusercontent.com/publicsuffix/list/${PUBLIC_SUFFIX_LIST_VERSION}/public_suffix_list.dat"; \
+      echo "https://dl.google.com/go/$(go env GOVERSION).linux-${TARGETARCH}.tar.gz"; \
     } > "$meta/source"; \
     { \
       echo "base: ${BASE_IMAGE}"; \

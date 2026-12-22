@@ -21,7 +21,7 @@ upstream:
   versioning: semver
   version: 10.34.4
   # A release often raises the Go version that go.mod requires. Three days
-  # leave time to raise the pinned Go toolchain before the release is built.
+  # let the Go release it needs reach the pin below before the build.
   cooldown: 72h
   # The release assets are prebuilt binaries, with no source tarball, so the
   # build compiles the tag.
@@ -30,6 +30,34 @@ upstream:
     tag: v{version}
     commit: 91611ae918c9577192c95859494c62ca2b520976
   extra-artifacts:
+    # Go for each architecture, signed with Google's Linux package signing key
+    # in keys/google-linux.gpg. The reconciler moves version and sha256 to each
+    # new stable release once it is a day old. The build stops when the two
+    # versions differ.
+    go-amd64:
+      version: 1.27.5
+      url: https://dl.google.com/go/go{version}.linux-amd64.tar.gz
+      signature: https://dl.google.com/go/go{version}.linux-amd64.tar.gz.asc
+      sha256: 174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+      track:
+        source: html-index
+        url: https://go.dev/dl/?mode=json
+        pattern: '^ *"version": "go(?P<version>\d+\.\d+\.\d+)",$'
+        versioning: semver
+        cooldown: 1d
+        skip: []
+    go-arm64:
+      version: 1.27.5
+      url: https://dl.google.com/go/go{version}.linux-arm64.tar.gz
+      signature: https://dl.google.com/go/go{version}.linux-arm64.tar.gz.asc
+      sha256: 6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
+      track:
+        source: html-index
+        url: https://go.dev/dl/?mode=json
+        pattern: '^ *"version": "go(?P<version>\d+\.\d+\.\d+)",$'
+        versioning: semver
+        cooldown: 1d
+        skip: []
     # The Public Suffix List at the commit of publicsuffix/list that the
     # tables in golang.org/x/net/publicsuffix were generated from, which its
     # table.go names. It is the source the MPL-2.0 asks for. The build stops

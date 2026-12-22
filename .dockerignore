@@ -1,4 +1,5 @@
 *
+!keys/google-linux.gpg
 !licenses
 !runtime-deps.alpine
 !runtime-deps.ubuntu
