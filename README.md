@@ -173,7 +173,7 @@ AzCopy publishes prebuilt binaries but no source tarball, and its tags are not s
 
 ## Updates
 
-The project checks the releases of [Azure/azure-storage-azcopy](https://github.com/Azure/azure-storage-azcopy/releases) every 15 minutes. A release is picked up once it is 3 days old, which leaves time to raise the Go pin (see below); pre-releases are skipped. The new version and the commit of its tag are then committed to `package.yml` and the images are rebuilt. Only the newest release is built; tags of older versions stay as they were last built.
+The project checks the releases of [Azure/azure-storage-azcopy](https://github.com/Azure/azure-storage-azcopy/releases) several times a day. A release is picked up once it is 3 days old, which leaves time to raise the Go pin (see below); pre-releases are skipped. The new version and the commit of its tag are then committed to `package.yml` and the images are rebuilt. Only the newest release is built; tags of older versions stay as they were last built.
 
 The Go release that builds AzCopy follows Go's stable releases. Each new stable release is committed to `package.yml` once it is a day old, and the images are rebuilt with it. AzCopy often raises the Go version its `go.mod` requires in a release, sometimes to a Go release that is only days old, and such a release does not build until the pin is at least that version.
 
