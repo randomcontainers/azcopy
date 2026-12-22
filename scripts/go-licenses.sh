@@ -2,8 +2,9 @@
 # Usage: go-licenses.sh <binary> <destination> [<extra>]
 #
 # Copies the license files of every Go module linked into <binary>, as listed
-# by `go version -m`, from the module cache to <destination>/<module path>/,
-# and the LICENSE and PATENTS files of the Go distribution that built it to
+# by `go version -m`, from the module cache, or from the directory that go.mod
+# replaces the module with, to <destination>/<module path>/, and the LICENSE
+# and PATENTS files of the Go distribution that built it to
 # <destination>/go-stdlib/. Run it in the build stage, in the main module's
 # directory, with the go command and module cache that built the binary.
 #
@@ -39,22 +40,21 @@ escape() {
 }
 
 # A replaced module is listed as a dep line followed by its => line, and the
-# replacement is what was compiled.
+# replacement is what was compiled. When that is a directory, such as a copy
+# kept in the main module's repository, the module keeps the path and version
+# of its dep line, followed by the directory.
 go version -m "$bin" | awk -F '\t' '
-  $2 == "dep" { if (m != "") print m, v; m = $3; v = $4; next }
-  $2 == "=>" { m = $3; v = $4; next }
-  END { if (m != "") print m, v }
+  $2 == "dep" { if (m != "") print m, v, d; m = $3; v = $4; d = ""; next }
+  $2 == "=>" { if ($3 ~ /^\.?\.?\//) d = $3; else { m = $3; v = $4 } next }
+  END { if (m != "") print m, v, d }
 ' > "$work/modules"
 test -s "$work/modules" || { echo "$bin lists no modules" >&2; exit 1; }
 
 : > "$work/used"
-while read -r mod ver; do
-  if [ -z "$ver" ]; then
-    echo "$mod has no version (a local replacement?)" >&2
-    exit 1
-  fi
-  src="$modcache/$(escape "$mod")@$(escape "$ver")"
-  test -d "$src" || { echo "$mod $ver is not in the module cache" >&2; exit 1; }
+while read -r mod ver dir; do
+  src=$dir
+  if [ -z "$dir" ]; then src="$modcache/$(escape "$mod")@$(escape "$ver")"; fi
+  test -d "$src" || { echo "$mod $ver: $src is missing" >&2; exit 1; }
   out="$dest/$mod"
   mkdir -p "$out"
   for f in "$src"/*; do
@@ -105,9 +105,9 @@ fi
 
 # One line per package with C sources: the module path it is imported under,
 # then the path and version of the module that was compiled, which differ when
-# go.mod replaces the module, then the package.
+# go.mod replaces the module with another, then the package.
 main=$(go version -m "$bin" | awk -F '\t' '$2 == "path" { print $3; exit }')
-go list -deps -f '{{if .CgoFiles}}{{with .Module}}{{if not .Main}}{{.Path}} {{with .Replace}}{{.Path}} {{.Version}}{{else}}{{.Path}} {{.Version}}{{end}} {{$.ImportPath}}{{end}}{{end}}{{end}}' "$main" \
+go list -deps -f '{{if .CgoFiles}}{{with .Module}}{{if not .Main}}{{.Path}} {{if and .Replace .Replace.Version}}{{.Replace.Path}} {{.Replace.Version}}{{else}}{{.Path}} {{.Version}}{{end}} {{$.ImportPath}}{{end}}{{end}}{{end}}' "$main" \
   > "$work/cgo"
 while read -r path mod ver pkg; do
   if [ -z "$pkg" ] || grep -Fqx "$mod@$ver" "$work/covered"; then continue; fi
